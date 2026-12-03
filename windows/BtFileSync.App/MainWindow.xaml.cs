@@ -611,9 +611,9 @@ public partial class MainWindow : Window
         {
             _config.SharedFolders.Add(full);
             _config.Save();
-            _localSandbox = new SandboxPathResolver(_config.ToRootEntries());
+            _localSandbox.UpdateRoots(_config.ToRootEntries());
             BindLocalRoots();
-            SetStatus($"공유 폴더 추가됨: {full}");
+            SetStatus($"공유 폴더 추가됨: {full} (상대 기기에서 새로고침 시 반영)");
         }
     }
 

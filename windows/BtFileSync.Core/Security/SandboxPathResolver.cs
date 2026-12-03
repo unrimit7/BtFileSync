@@ -8,16 +8,24 @@ namespace BtFileSync.Core.Security;
 /// </summary>
 public sealed class SandboxPathResolver
 {
-    private readonly List<RootEntry> _roots;
+    private volatile IReadOnlyList<RootEntry> _roots;
 
     public SandboxPathResolver(IEnumerable<RootEntry> roots)
     {
-        _roots = roots
-            .Select(r => new RootEntry(r.Id, r.Name, Path.GetFullPath(r.Path)))
-            .ToList();
+        _roots = NormalizeRoots(roots);
     }
 
     public IReadOnlyList<RootEntry> Roots => _roots;
+
+    public void UpdateRoots(IEnumerable<RootEntry> roots)
+    {
+        _roots = NormalizeRoots(roots);
+    }
+
+    private static List<RootEntry> NormalizeRoots(IEnumerable<RootEntry> roots) =>
+        roots
+            .Select(r => new RootEntry(r.Id, r.Name, Path.GetFullPath(r.Path)))
+            .ToList();
 
     public string ResolveAllowedPath(string requestedPath)
     {

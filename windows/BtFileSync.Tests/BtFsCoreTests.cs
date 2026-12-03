@@ -40,6 +40,15 @@ public sealed class BtFsCoreTests
 
         Assert.Throws<UnauthorizedAccessException>(() =>
             resolver.ResolveAllowedPath(Path.Combine(root, "..", "outside.txt")));
+
+        var extraRoot = Path.Combine(Path.GetTempPath(), "btfs_test_extra_" + Guid.NewGuid().ToString("N"));
+        resolver.UpdateRoots(new[]
+        {
+            new RootEntry("r1", "Shared", root),
+            new RootEntry("r2", "Extra", extraRoot),
+        });
+        var insideExtra = resolver.ResolveAllowedPath(Path.Combine(extraRoot, "file.hwp"));
+        Assert.StartsWith(Path.GetFullPath(extraRoot), insideExtra, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

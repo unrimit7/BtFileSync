@@ -16,27 +16,31 @@
         </Grid.RowDefinitions>
 
         <!-- 상단 Bluetooth 제어 바 -->
-        <Border Grid.Row="0" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Source="Assets/angel-bt-icon.png" Width="34" Height="34" Margin="0,0,10,0"/>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+        <Border Grid.Row="0" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="Assets/angel-bt-icon.png" Width="32" Height="32" Margin="0,0,8,0"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock Text="BtFileSync" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
                         <TextBlock x:Name="LocalDeviceBadge" Text="PC 준비 중..." FontSize="11" Foreground="#94A3B8"/>
                     </StackPanel>
                     <CheckBox x:Name="ListenToggle" Content="수신 대기 ON" IsChecked="True" VerticalAlignment="Center"
-                              Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,16,0"
+                              Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,12,0"
                               Checked="ListenToggle_Changed" Unchecked="ListenToggle_Changed"/>
-                    <TextBlock Text="대상 기기:" VerticalAlignment="Center" Foreground="#94A3B8" Margin="0,0,6,0"/>
-                    <ComboBox x:Name="PeerCombo" Width="210" DisplayMemberPath="DisplayLabel"
-                              Background="#1E293B" Foreground="#0F172A" Margin="0,0,8,0"/>
-                    <Button x:Name="RefreshDevicesBtn" Content="기기 검색" Click="RefreshDevices_Click" Margin="0,0,6,0"/>
-                    <Button x:Name="ConnectBtn" Content="연결 / 교체" Background="#4F46E5" BorderBrush="#6366F1" Click="Connect_Click" Margin="0,0,6,0"/>
-                    <Button x:Name="DisconnectBtn" Content="끊기" IsEnabled="False" Click="Disconnect_Click"/>
-                </StackPanel>
+                    <TextBlock Text="대상:" VerticalAlignment="Center" Foreground="#94A3B8" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="PeerCombo" Width="180" DisplayMemberPath="DisplayLabel"
+                              Background="#1E293B" Foreground="#0F172A" Margin="0,2,6,2"/>
+                    <Button x:Name="RefreshDevicesBtn" Content="기기 검색" Click="RefreshDevices_Click" Margin="0,2,6,2"/>
+                    <Button x:Name="ConnectBtn" Content="연결 / 교체" Background="#4F46E5" BorderBrush="#6366F1" Click="Connect_Click" Margin="0,2,6,2"/>
+                    <Button x:Name="DisconnectBtn" Content="끊기" IsEnabled="False" Click="Disconnect_Click" Margin="0,2,6,2"/>
+                </WrapPanel>
 
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ComboBox x:Name="ConflictPolicyCombo" Width="130" Margin="0,0,8,0" SelectionChanged="ConflictPolicy_Changed" ToolTip="동명 파일 처리 방식">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <ComboBox x:Name="ConflictPolicyCombo" Width="130" Margin="0,0,6,0" SelectionChanged="ConflictPolicy_Changed" ToolTip="동명 파일 처리 방식">
                         <ComboBoxItem Content="충돌 시: 사본 생성" Tag="rename" IsSelected="True"/>
                         <ComboBoxItem Content="충돌 시: 덮어쓰기" Tag="overwrite"/>
                         <ComboBoxItem Content="충돌 시: 건너뛰기" Tag="skip"/>
@@ -44,7 +48,7 @@
                     <Button Content="공유 폴더 설정" Click="ManageSharedFolders_Click" Margin="0,0,6,0"/>
                     <Button x:Name="UpdateBtn" Content="업데이트 확인" Click="CheckUpdate_Click"/>
                 </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- 상단 패널: 내 기기 (Local PC) -->
