@@ -33,6 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.btfilesync.app.bluetooth.AndroidBluetoothService
 import com.btfilesync.app.bluetooth.PeerDeviceUi
 import com.btfilesync.app.protocol.BtFsConstants
@@ -83,12 +86,13 @@ class MainActivity : ComponentActivity() {
                     sandbox = sandbox,
                     onRequestManageStorage = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-                            startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                    Uri.parse("package:$packageName")
-                                )
+                            val appSpecific = Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:$packageName")
                             )
+                            runCatching { startActivity(appSpecific) }.onFailure {
+                                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                            }
                         }
                     }
                 )
@@ -134,10 +138,14 @@ private fun BtFileSyncScreen(
     var remoteEntries by remember { mutableStateOf<List<FileEntryDto>>(emptyList()) }
     var selectedRemotePaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    var hasAllFilesAccess by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager())
+    }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var manifestUrl by remember { mutableStateOf("https://github.com/unrimit7/BtFileSync/releases/latest/download/latest.json") }
 
     fun reloadLocal(path: String = currentLocalDir) {
+        hasAllFilesAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
         runCatching {
             val dir = sandbox.resolveAllowedPath(path)
             currentLocalDir = dir.canonicalPath
@@ -260,6 +268,18 @@ private fun BtFileSyncScreen(
         reloadLocal()
     }
 
+    DisposableEffect(context) {
+        val owner = context as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasAllFilesAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+                reloadLocal()
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+
     // Android 15 Edge-to-Edge 안전 영역(상태바·네비게이션 바) Scaffold 적용
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -295,11 +315,38 @@ private fun BtFileSyncScreen(
             TextButton(
                 onClick = onRequestManageStorage,
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-            ) { Text("저장소권한", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+            ) {
+                Text(
+                    if (hasAllFilesAccess) "전체파일✓" else "권한필요!",
+                    color = if (hasAllFilesAccess) AccentCyan else Color(0xFFFBBF24),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
             TextButton(
                 onClick = { showUpdateDialog = true },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
             ) { Text("업데이트", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+        }
+
+        if (!hasAllFilesAccess) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF451A03), RoundedCornerShape(8.dp))
+                    .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(8.dp))
+                    .clickable { onRequestManageStorage() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "⚠️ 스크린샷·사진·문서를 보려면 터치해서 [모든 파일에 대한 액세스]를 허용하세요",
+                    color = Color(0xFFFDE68A),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
         }
 
         // 기기 선택 / 연결 / 끊기 / 수신 대기 바
