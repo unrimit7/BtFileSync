@@ -72,7 +72,7 @@
                 </DockPanel>
 
                 <ListView x:Name="LocalListView" Grid.Row="1" SelectionMode="Extended"
-                          Background="#0B1120" Foreground="#F1F5F9" BorderBrush="#1E293B"
+                          Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
                           MouseDoubleClick="LocalList_DoubleClick">
                     <ListView.View>
                         <GridView>
@@ -115,7 +115,7 @@
                 </DockPanel>
 
                 <ListView x:Name="RemoteListView" Grid.Row="1" SelectionMode="Extended"
-                          Background="#0B1120" Foreground="#F1F5F9" BorderBrush="#1E293B"
+                          Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
                           MouseDoubleClick="RemoteList_DoubleClick">
                     <ListView.View>
                         <GridView>
