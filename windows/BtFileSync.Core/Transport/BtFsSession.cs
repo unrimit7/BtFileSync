@@ -54,6 +54,24 @@ public sealed class BtFsSession : IAsyncDisposable
         _localSandbox = localSandbox;
         _deviceName = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName;
         _readLoopTask = Task.Run(ReadLoopAsync);
+        _ = Task.Run(KeepAliveLoopAsync);
+    }
+
+    private async Task KeepAliveLoopAsync()
+    {
+        try
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(20), _cts.Token).ConfigureAwait(false);
+                if (_cts.IsCancellationRequested) break;
+                await PingAsync(_cts.Token).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Session disposed or disconnected
+        }
     }
 
     public async Task<HelloAckPayload> HandshakeAsync(CancellationToken ct = default)

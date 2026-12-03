@@ -4,7 +4,7 @@ public static class BtFsConstants
 {
     public static readonly Guid ServiceUuid = Guid.Parse("7E570001-B7F5-4A11-9D3E-1A2B3C4D5E6F");
     public const string ServiceName = "BtFileSync";
-    public const string AppVersion = "1.0.6";
+    public const string AppVersion = "1.0.7";
     public const int ProtocolVersion = 1;
 }
 

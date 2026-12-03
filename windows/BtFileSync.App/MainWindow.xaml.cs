@@ -85,7 +85,11 @@ public partial class MainWindow : Window
         _bt.SessionDisconnected += reason => Dispatcher.Invoke(() => OnDisconnected(reason));
 
         Loaded += async (_, _) => await InitializeAsync();
-        Closing += async (_, _) => await _bt.DisposeAsync();
+        Closing += async (_, _) =>
+        {
+            PowerKeepAwake.AllowSleep();
+            await _bt.DisposeAsync();
+        };
     }
 
     private async Task InitializeAsync()
@@ -230,6 +234,7 @@ public partial class MainWindow : Window
 
     private async Task OnConnectedAsync(BtFsSession session, BluetoothPeerInfo peer)
     {
+        PowerKeepAwake.PreventSleep(keepDisplayOn: false);
         DisconnectBtn.IsEnabled = true;
         RemoteDisconnectedOverlay.Visibility = Visibility.Collapsed;
         RemoteTitleText.Text = $"▼ 타 기기 ({peer.Name})";
@@ -247,6 +252,7 @@ public partial class MainWindow : Window
 
     private void OnDisconnected(string reason)
     {
+        PowerKeepAwake.AllowSleep();
         DisconnectBtn.IsEnabled = false;
         RemoteDisconnectedOverlay.Visibility = Visibility.Visible;
         RemoteTitleText.Text = "▼ 타 기기 (연결 안 됨)";
@@ -816,6 +822,7 @@ public partial class MainWindow : Window
         _transferCts = new CancellationTokenSource();
         CancelTransferBtn.IsEnabled = true;
         TransferProgressBar.Value = 0;
+        PowerKeepAwake.PreventSleep(keepDisplayOn: true);
         try
         {
             await action(_transferCts.Token);
@@ -833,6 +840,8 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (_bt.ActiveSession is not null) PowerKeepAwake.PreventSleep(keepDisplayOn: false);
+            else PowerKeepAwake.AllowSleep();
             CancelTransferBtn.IsEnabled = false;
             _transferCts.Dispose();
             _transferCts = null;
