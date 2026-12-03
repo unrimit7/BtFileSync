@@ -492,7 +492,17 @@ public sealed class BtFsSession : IAsyncDisposable
             var parent = Path.GetDirectoryName(safe) ?? throw new InvalidOperationException("No parent directory.");
             var dest = _localSandbox.ResolveAllowedPath(Path.Combine(parent, cleanName));
 
-            if (Directory.Exists(safe))
+            if (string.Equals(safe, dest, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(safe, dest, StringComparison.Ordinal))
+                    return SendReplyAsync(frame.ReqId, BtFsMessageType.OpRes, new OpResPayload(true));
+
+                var temp = Path.Combine(parent, $".bt_tmp_{Guid.NewGuid():N}");
+                if (Directory.Exists(safe)) { Directory.Move(safe, temp); Directory.Move(temp, dest); }
+                else if (File.Exists(safe)) { File.Move(safe, temp); File.Move(temp, dest); }
+                else throw new FileNotFoundException("Target not found.", safe);
+            }
+            else if (Directory.Exists(safe))
                 Directory.Move(safe, dest);
             else if (File.Exists(safe))
                 File.Move(safe, dest);

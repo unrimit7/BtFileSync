@@ -320,16 +320,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private void LocalList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2) LocalRename_Click(sender, e);
+        else if (e.Key == Key.Delete) LocalDelete_Click(sender, e);
+    }
+
     private void LocalRename_Click(object sender, RoutedEventArgs e)
     {
-        if (LocalListView.SelectedItem is not FileRowItem row) return;
-        var dlg = new PromptDialog("이름 변경", "새 이름:", row.Name) { Owner = this };
+        if (LocalListView.SelectedItem is not FileRowItem row)
+        {
+            MessageBox.Show(this, "이름을 변경할 파일 또는 폴더를 먼저 선택해 주세요.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dlg = new PromptDialog("이름 변경", "새 이름 (확장자 포함):", row.Name) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         try
         {
             var clean = SandboxPathResolver.ValidateSingleName(dlg.ResponseText);
             var dest = _localSandbox.ResolveAllowedPath(Path.Combine(_currentLocalPath, clean));
-            if (row.IsDir) Directory.Move(row.FullPath, dest);
+            if (string.Equals(row.FullPath, dest, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(row.FullPath, dest, StringComparison.Ordinal)) return;
+                var temp = Path.Combine(_currentLocalPath, $".bt_tmp_{Guid.NewGuid():N}");
+                if (row.IsDir) { Directory.Move(row.FullPath, temp); Directory.Move(temp, dest); }
+                else { File.Move(row.FullPath, temp); File.Move(temp, dest); }
+            }
+            else if (row.IsDir) Directory.Move(row.FullPath, dest);
             else File.Move(row.FullPath, dest);
             LoadLocalDirectory(_currentLocalPath);
         }
@@ -428,10 +445,21 @@ public partial class MainWindow : Window
         await LoadRemoteDirectoryAsync(_currentRemotePath);
     }
 
+    private void RemoteList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2) RemoteRename_Click(sender, e);
+        else if (e.Key == Key.Delete) RemoteDelete_Click(sender, e);
+    }
+
     private async void RemoteRename_Click(object sender, RoutedEventArgs e)
     {
-        if (_bt.ActiveSession is null || RemoteListView.SelectedItem is not FileRowItem row) return;
-        var dlg = new PromptDialog("타 기기 이름 변경", "새 이름:", row.Name) { Owner = this };
+        if (_bt.ActiveSession is null) return;
+        if (RemoteListView.SelectedItem is not FileRowItem row)
+        {
+            MessageBox.Show(this, "이름을 변경할 파일 또는 폴더를 먼저 선택해 주세요.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dlg = new PromptDialog("타 기기 이름 변경", "새 이름 (확장자 포함):", row.Name) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         var res = await _bt.ActiveSession.RenameRemoteAsync(row.FullPath, dlg.ResponseText.Trim());
         if (!res.Ok) MessageBox.Show(this, res.Error, "원격 이름 변경 실패", MessageBoxButton.OK, MessageBoxImage.Warning);

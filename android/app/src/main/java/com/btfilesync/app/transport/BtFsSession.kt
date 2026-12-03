@@ -365,9 +365,14 @@ class BtFsSession(
             val target = localSandbox.resolveAllowedPath(h.getString("path"))
             val clean = SandboxPathResolver.validateSingleName(h.getString("newName"))
             val dest = localSandbox.resolveAllowedPath(File(target.parentFile, clean).absolutePath)
-            val ok = target.renameTo(dest)
-            if (ok) onRemoteDirectoryChanged?.invoke()
-            sendReply(frame.reqId, BtFsMessageType.OP_RES, JSONObject().put("ok", ok))
+            val ok = if (target.canonicalPath == dest.canonicalPath) {
+                true
+            } else {
+                target.renameTo(dest)
+            }
+            if (!ok) throw IOException("이름 변경에 실패했습니다 (이미 존재하는 이름일 수 있습니다).")
+            onRemoteDirectoryChanged?.invoke()
+            sendReply(frame.reqId, BtFsMessageType.OP_RES, JSONObject().put("ok", true))
         } catch (t: Throwable) {
             sendReply(frame.reqId, BtFsMessageType.OP_RES, JSONObject().put("ok", false).put("error", t.message), 1)
         }

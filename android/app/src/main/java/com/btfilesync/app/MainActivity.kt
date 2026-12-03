@@ -143,6 +143,9 @@ private fun BtFileSyncScreen(
     }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var manifestUrl by remember { mutableStateOf("https://github.com/unrimit7/BtFileSync/releases/latest/download/latest.json") }
+    var promptTitle by remember { mutableStateOf<String?>(null) }
+    var promptValue by remember { mutableStateOf("") }
+    var promptOnConfirm by remember { mutableStateOf<(String) -> Unit>({}) }
 
     fun reloadLocal(path: String = currentLocalDir) {
         hasAllFilesAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
@@ -527,16 +530,50 @@ private fun BtFileSyncScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = {
+                        promptTitle = "내 기기 새 폴더"
+                        promptValue = "새 폴더"
+                        promptOnConfirm = { name ->
+                            runCatching {
+                                val clean = SandboxPathResolver.validateSingleName(name)
+                                val dir = sandbox.resolveAllowedPath(File(currentLocalDir, clean).absolutePath)
+                                dir.mkdirs()
+                                reloadLocal()
+                            }.onFailure { statusText = "폴더 생성 실패: ${it.message}" }
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                ) { Text("새폴더", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                TextButton(
+                    enabled = selectedLocalPaths.size == 1,
+                    onClick = {
+                        val target = File(selectedLocalPaths.first())
+                        promptTitle = "내 기기 이름 변경"
+                        promptValue = target.name
+                        promptOnConfirm = { newName ->
+                            runCatching {
+                                val clean = SandboxPathResolver.validateSingleName(newName)
+                                val dest = sandbox.resolveAllowedPath(File(target.parentFile, clean).absolutePath)
+                                if (!target.renameTo(dest)) throw IllegalStateException("이름 변경 실패")
+                                reloadLocal()
+                                statusText = "이름 변경 완료"
+                            }.onFailure { statusText = "이름 변경 실패: ${it.message}" }
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                ) { Text("이름변경", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                TextButton(
+                    enabled = selectedLocalPaths.isNotEmpty(),
+                    onClick = {
                         selectedLocalPaths.forEach { File(it).deleteRecursively() }
                         reloadLocal()
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                ) { Text("삭제", color = Color(0xFFF87171), fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                ) { Text("삭제", color = Color(0xFFF87171), fontSize = 11.sp, maxLines = 1, softWrap = false) }
                 Spacer(Modifier.width(4.dp))
                 Button(
                     enabled = activeSession != null && selectedLocalPaths.isNotEmpty(),
                     modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                     onClick = {
                         val s = activeSession ?: return@Button
                         val targetDir = currentRemotePath.ifBlank { remoteRoots.firstOrNull()?.path ?: return@Button }
@@ -552,12 +589,12 @@ private fun BtFileSyncScreen(
                             }.onFailure { statusText = "전송 오류: ${it.message}" }
                         }
                     }
-                ) { Text("↓ 복사", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                ) { Text("↓복사", fontSize = 11.sp, maxLines = 1, softWrap = false) }
                 Spacer(Modifier.width(4.dp))
                 Button(
                     enabled = activeSession != null && selectedLocalPaths.isNotEmpty(),
                     modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
                     onClick = {
                         val s = activeSession ?: return@Button
@@ -575,7 +612,7 @@ private fun BtFileSyncScreen(
                             }.onFailure { statusText = "이동 오류: ${it.message}" }
                         }
                     }
-                ) { Text("↓ 이동", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                ) { Text("↓이동", fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
         }
 
@@ -686,8 +723,46 @@ private fun BtFileSyncScreen(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
+                    enabled = activeSession != null && currentRemotePath.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    onClick = {
+                        val s = activeSession ?: return@TextButton
+                        promptTitle = "타 기기 새 폴더"
+                        promptValue = "새 폴더"
+                        promptOnConfirm = { name ->
+                            scope.launch {
+                                runCatching {
+                                    val sep = if (currentRemotePath.contains('\\')) "\\" else "/"
+                                    s.mkdirRemote(currentRemotePath.trimEnd('/', '\\') + sep + name.trim())
+                                    reloadRemote()
+                                    statusText = "원격 폴더 생성 완료"
+                                }.onFailure { statusText = "원격 폴더 생성 실패: ${it.message}" }
+                            }
+                        }
+                    }
+                ) { Text("새폴더", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                TextButton(
+                    enabled = activeSession != null && selectedRemotePaths.size == 1,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    onClick = {
+                        val s = activeSession ?: return@TextButton
+                        val entry = remoteEntries.firstOrNull { it.path == selectedRemotePaths.first() } ?: return@TextButton
+                        promptTitle = "타 기기 이름 변경"
+                        promptValue = entry.name
+                        promptOnConfirm = { newName ->
+                            scope.launch {
+                                runCatching {
+                                    s.renameRemote(entry.path, newName.trim())
+                                    reloadRemote()
+                                    statusText = "원격 이름 변경 완료"
+                                }.onFailure { statusText = "원격 이름 변경 실패: ${it.message}" }
+                            }
+                        }
+                    }
+                ) { Text("이름변경", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                TextButton(
                     enabled = activeSession != null && selectedRemotePaths.isNotEmpty(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     onClick = {
                         val s = activeSession ?: return@TextButton
                         scope.launch {
@@ -695,12 +770,12 @@ private fun BtFileSyncScreen(
                             reloadRemote()
                         }
                     }
-                ) { Text("삭제", color = Color(0xFFF87171), fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                ) { Text("삭제", color = Color(0xFFF87171), fontSize = 11.sp, maxLines = 1, softWrap = false) }
                 Spacer(Modifier.width(4.dp))
                 Button(
                     enabled = activeSession != null && selectedRemotePaths.isNotEmpty(),
                     modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                     onClick = {
                         val s = activeSession ?: return@Button
                         scope.launch {
@@ -713,12 +788,12 @@ private fun BtFileSyncScreen(
                             }.onFailure { statusText = "수신 오류: ${it.message}" }
                         }
                     }
-                ) { Text("↑ 복사", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                ) { Text("↑복사", fontSize = 11.sp, maxLines = 1, softWrap = false) }
                 Spacer(Modifier.width(4.dp))
                 Button(
                     enabled = activeSession != null && selectedRemotePaths.isNotEmpty(),
                     modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
                     onClick = {
                         val s = activeSession ?: return@Button
@@ -733,7 +808,7 @@ private fun BtFileSyncScreen(
                             }.onFailure { statusText = "이동 오류: ${it.message}" }
                         }
                     }
-                ) { Text("↑ 이동", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                ) { Text("↑이동", fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
         }
 
@@ -780,6 +855,29 @@ private fun BtFileSyncScreen(
                 }) { Text("확인 및 설치") }
             },
             dismissButton = { TextButton(onClick = { showUpdateDialog = false }) { Text("닫기") } }
+        )
+    }
+
+    promptTitle?.let { title ->
+        AlertDialog(
+            onDismissRequest = { promptTitle = null },
+            title = { Text(title) },
+            text = {
+                OutlinedTextField(
+                    value = promptValue,
+                    onValueChange = { promptValue = it },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val value = promptValue
+                    val action = promptOnConfirm
+                    promptTitle = null
+                    action(value)
+                }) { Text("확인") }
+            },
+            dismissButton = { TextButton(onClick = { promptTitle = null }) { Text("취소") } }
         )
     }
 }

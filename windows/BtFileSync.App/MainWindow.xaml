@@ -73,7 +73,17 @@
 
                 <ListView x:Name="LocalListView" Grid.Row="1" SelectionMode="Extended"
                           Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
-                          MouseDoubleClick="LocalList_DoubleClick">
+                          MouseDoubleClick="LocalList_DoubleClick" KeyDown="LocalList_KeyDown">
+                    <ListView.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="이름 변경 (F2)" Click="LocalRename_Click"/>
+                            <MenuItem Header="새 폴더" Click="LocalMkdir_Click"/>
+                            <MenuItem Header="삭제 (Del)" Click="LocalDelete_Click"/>
+                            <Separator/>
+                            <MenuItem Header="↓ 타 기기로 복사" Click="CopyToRemote_Click"/>
+                            <MenuItem Header="↓ 타 기기로 이동" Click="MoveToRemote_Click"/>
+                        </ContextMenu>
+                    </ListView.ContextMenu>
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="이름" Width="460" DisplayMemberBinding="{Binding DisplayName}"/>
@@ -116,7 +126,17 @@
 
                 <ListView x:Name="RemoteListView" Grid.Row="1" SelectionMode="Extended"
                           Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
-                          MouseDoubleClick="RemoteList_DoubleClick">
+                          MouseDoubleClick="RemoteList_DoubleClick" KeyDown="RemoteList_KeyDown">
+                    <ListView.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="이름 변경 (F2)" Click="RemoteRename_Click"/>
+                            <MenuItem Header="새 폴더" Click="RemoteMkdir_Click"/>
+                            <MenuItem Header="삭제 (Del)" Click="RemoteDelete_Click"/>
+                            <Separator/>
+                            <MenuItem Header="↑ 내 기기로 복사" Click="CopyToLocal_Click"/>
+                            <MenuItem Header="↑ 내 기기로 이동" Click="MoveToLocal_Click"/>
+                        </ContextMenu>
+                    </ListView.ContextMenu>
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="이름" Width="460" DisplayMemberBinding="{Binding DisplayName}"/>
