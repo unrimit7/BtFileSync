@@ -9,8 +9,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,9 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.btfilesync.app.bluetooth.AndroidBluetoothService
 import com.btfilesync.app.bluetooth.PeerDeviceUi
+import com.btfilesync.app.protocol.BtFsConstants
 import com.btfilesync.app.security.RootEntry
 import com.btfilesync.app.security.SandboxPathResolver
 import com.btfilesync.app.transport.BtFsSession
@@ -53,13 +55,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var btService: AndroidBluetoothService
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         btService = AndroidBluetoothService(applicationContext)
-
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
 
         val sharedRootDir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -259,15 +260,19 @@ private fun BtFileSyncScreen(
         reloadLocal()
     }
 
-    // Android 15 Edge-to-Edge 안전 영역(상태바·네비게이션 바) 패딩 적용
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgDark)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    // Android 15 Edge-to-Edge 안전 영역(상태바·네비게이션 바) Scaffold 적용
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = BgDark,
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
         // 상단 앱 정보 바
         Row(
             modifier = Modifier
@@ -284,7 +289,7 @@ private fun BtFileSyncScreen(
                 modifier = Modifier.size(30.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text("BtFileSync", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                Text("BtFileSync v${BtFsConstants.APP_VERSION}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
                 Text(statusText, color = AccentCyan, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             TextButton(
@@ -691,6 +696,7 @@ private fun BtFileSyncScreen(
             color = AccentCyan,
             trackColor = BorderDark
         )
+        }
     }
 
     if (showUpdateDialog) {
@@ -713,7 +719,12 @@ private fun BtFileSyncScreen(
                             statusText = "업데이트 확인 중..."
                             val info = GitHubAndroidUpdater.checkUpdate(manifestUrl)
                             if (info.hasUpdate) {
-                                GitHubAndroidUpdater.downloadAndLaunchInstaller(context, info) { p -> progress = p }
+                                statusText = "v${info.latestVersion} 다운로드 시작..."
+                                GitHubAndroidUpdater.downloadAndLaunchInstaller(context, info) { p ->
+                                    progress = p
+                                    statusText = "업데이트 다운로드 중... ${(p * 100).toInt()}%"
+                                }
+                                statusText = "설치 화면이 열렸습니다."
                             } else {
                                 statusText = "최신 버전입니다 (v${info.currentVersion})"
                             }
