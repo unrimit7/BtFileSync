@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using BtFileSync.App.Models;
 using BtFileSync.App.Services;
 using BtFileSync.Core.Protocol;
@@ -50,6 +52,12 @@ public partial class MainWindow : Window
     private string _currentRemotePath = string.Empty;
     private List<RootEntry> _remoteRoots = new();
     private CancellationTokenSource? _transferCts;
+    private bool _localCollapsed;
+    private bool _remoteCollapsed;
+    private Point _localDragStart;
+    private Point _remoteDragStart;
+    private bool _localPointerDown;
+    private bool _remotePointerDown;
 
     public MainWindow()
     {
@@ -281,10 +289,51 @@ public partial class MainWindow : Window
             LoadLocalDirectory(root.Path);
     }
 
+    private void LocalCollapse_Click(object sender, RoutedEventArgs e)
+    {
+        _localCollapsed = !_localCollapsed;
+        LocalBodyGrid.Visibility = _localCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        LocalPaneRow.Height = _localCollapsed ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        LocalCollapseBtn.Content = _localCollapsed ? "▸ 펼치기" : "▾ 접기";
+    }
+
+    private void RemoteCollapse_Click(object sender, RoutedEventArgs e)
+    {
+        _remoteCollapsed = !_remoteCollapsed;
+        RemoteBodyGrid.Visibility = _remoteCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        RemotePaneRow.Height = _remoteCollapsed ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        RemoteCollapseBtn.Content = _remoteCollapsed ? "▸ 펼치기" : "▾ 접기";
+    }
+
+    private void LocalOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (LocalListView.SelectedItem is FileRowItem row)
+        {
+            if (row.IsDir) LoadLocalDirectory(row.FullPath);
+            else OpenLocalFileWithDefaultApp(row.FullPath);
+        }
+    }
+
     private void LocalList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (LocalListView.SelectedItem is FileRowItem { IsDir: true } row)
-            LoadLocalDirectory(row.FullPath);
+        if (FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is null) return;
+        if (LocalListView.SelectedItem is FileRowItem row)
+        {
+            if (row.IsDir) LoadLocalDirectory(row.FullPath);
+            else OpenLocalFileWithDefaultApp(row.FullPath);
+        }
+    }
+
+    private void OpenLocalFileWithDefaultApp(string filePath)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"파일을 열 수 없습니다: {ex.Message}", "파일 열기 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void LocalUp_Click(object sender, RoutedEventArgs e)
@@ -409,10 +458,44 @@ public partial class MainWindow : Window
             await LoadRemoteDirectoryAsync(root.Path);
     }
 
+    private async void RemoteOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (RemoteListView.SelectedItem is FileRowItem row)
+        {
+            if (row.IsDir) await LoadRemoteDirectoryAsync(row.FullPath);
+            else await OpenRemoteFilePreviewAsync(row);
+        }
+    }
+
     private async void RemoteList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (RemoteListView.SelectedItem is FileRowItem { IsDir: true } row)
-            await LoadRemoteDirectoryAsync(row.FullPath);
+        if (FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is null) return;
+        if (RemoteListView.SelectedItem is FileRowItem row)
+        {
+            if (row.IsDir) await LoadRemoteDirectoryAsync(row.FullPath);
+            else await OpenRemoteFilePreviewAsync(row);
+        }
+    }
+
+    private async Task OpenRemoteFilePreviewAsync(FileRowItem row)
+    {
+        if (_bt.ActiveSession is null) return;
+        var previewDir = Path.Combine(Path.GetTempPath(), "BtFileSync_Preview");
+        Directory.CreateDirectory(previewDir);
+        var tempDest = Path.Combine(previewDir, row.Name);
+
+        await RunTransferBatchAsync(async ct =>
+        {
+            SetStatus($"미리보기 다운로드 중: {row.Name}");
+            var downloaded = await _bt.ActiveSession.DownloadFileAsync(
+                row.FullPath,
+                tempDest,
+                overwrite: "overwrite",
+                deleteRemoteOnSuccess: false,
+                ct: ct,
+                allowArbitraryLocalDest: true);
+            OpenLocalFileWithDefaultApp(downloaded);
+        });
     }
 
     private async void RemoteUp_Click(object sender, RoutedEventArgs e)
@@ -483,6 +566,149 @@ public partial class MainWindow : Window
         await LoadRemoteDirectoryAsync(_currentRemotePath);
     }
 
+    // === Drag & Drop ===
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void LocalList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _localPointerDown = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is not null;
+        _localDragStart = e.GetPosition(LocalListView);
+    }
+
+    private void LocalList_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_localPointerDown || e.LeftButton != MouseButtonState.Pressed)
+        {
+            _localPointerDown = false;
+            return;
+        }
+        var diff = e.GetPosition(LocalListView) - _localDragStart;
+        if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var selected = LocalListView.SelectedItems.Cast<FileRowItem>().ToList();
+        if (selected.Count == 0) return;
+        _localPointerDown = false;
+
+        var data = new DataObject();
+        data.SetData("BtFileSync.LocalRows", selected);
+        data.SetData(DataFormats.FileDrop, selected.Select(s => s.FullPath).ToArray());
+        DragDrop.DoDragDrop(LocalListView, data, DragDropEffects.Copy | DragDropEffects.Move);
+    }
+
+    private void LocalList_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent("BtFileSync.RemoteRows"))
+        {
+            e.Effects = (e.KeyStates & DragDropKeyStates.ShiftKey) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private async void LocalList_Drop(object sender, DragEventArgs e)
+    {
+        if (_bt.ActiveSession is null || string.IsNullOrEmpty(_currentLocalPath)) return;
+        if (e.Data.GetData("BtFileSync.RemoteRows") is not List<FileRowItem> items || items.Count == 0) return;
+
+        bool move = (e.KeyStates & DragDropKeyStates.ShiftKey) != 0;
+        await RunTransferBatchAsync(async ct =>
+        {
+            foreach (var item in items)
+            {
+                await DownloadItemRecursiveAsync(_bt.ActiveSession, item, _currentLocalPath, move, ct);
+            }
+            LoadLocalDirectory(_currentLocalPath);
+            if (move) await LoadRemoteDirectoryAsync(_currentRemotePath);
+        });
+    }
+
+    private void RemoteList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _remotePointerDown = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is not null;
+        _remoteDragStart = e.GetPosition(RemoteListView);
+    }
+
+    private void RemoteList_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_remotePointerDown || e.LeftButton != MouseButtonState.Pressed)
+        {
+            _remotePointerDown = false;
+            return;
+        }
+        var diff = e.GetPosition(RemoteListView) - _remoteDragStart;
+        if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var selected = RemoteListView.SelectedItems.Cast<FileRowItem>().ToList();
+        if (selected.Count == 0) return;
+        _remotePointerDown = false;
+
+        var data = new DataObject();
+        data.SetData("BtFileSync.RemoteRows", selected);
+        DragDrop.DoDragDrop(RemoteListView, data, DragDropEffects.Copy | DragDropEffects.Move);
+    }
+
+    private void RemoteList_DragOver(object sender, DragEventArgs e)
+    {
+        if (_bt.ActiveSession is not null &&
+            (e.Data.GetDataPresent("BtFileSync.LocalRows") || e.Data.GetDataPresent(DataFormats.FileDrop)))
+        {
+            e.Effects = (e.KeyStates & DragDropKeyStates.ShiftKey) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private async void RemoteList_Drop(object sender, DragEventArgs e)
+    {
+        if (_bt.ActiveSession is null || string.IsNullOrEmpty(_currentRemotePath)) return;
+        bool move = (e.KeyStates & DragDropKeyStates.ShiftKey) != 0;
+
+        if (e.Data.GetData("BtFileSync.LocalRows") is List<FileRowItem> items && items.Count > 0)
+        {
+            await RunTransferBatchAsync(async ct =>
+            {
+                foreach (var item in items)
+                {
+                    await UploadItemRecursiveAsync(_bt.ActiveSession, item.FullPath, _currentRemotePath, item.IsDir, move, ct);
+                }
+                LoadLocalDirectory(_currentLocalPath);
+                await LoadRemoteDirectoryAsync(_currentRemotePath);
+            });
+            return;
+        }
+
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] droppedPaths && droppedPaths.Length > 0)
+        {
+            await RunTransferBatchAsync(async ct =>
+            {
+                foreach (var path in droppedPaths)
+                {
+                    bool isDir = Directory.Exists(path);
+                    await UploadItemRecursiveAsync(_bt.ActiveSession, path, _currentRemotePath, isDir, move: false, ct, allowArbitrarySource: true);
+                }
+                await LoadRemoteDirectoryAsync(_currentRemotePath);
+            });
+        }
+    }
+
     // === Transfer Operations ===
     private async void CopyToRemote_Click(object sender, RoutedEventArgs e) => await TransferLocalToRemoteAsync(move: false);
     private async void MoveToRemote_Click(object sender, RoutedEventArgs e) => await TransferLocalToRemoteAsync(move: true);
@@ -510,7 +736,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private async Task UploadItemRecursiveAsync(BtFsSession session, string localPath, string remoteDir, bool isDir, bool move, CancellationToken ct)
+    private async Task UploadItemRecursiveAsync(BtFsSession session, string localPath, string remoteDir, bool isDir, bool move, CancellationToken ct, bool allowArbitrarySource = false)
     {
         var sep = remoteDir.Contains('\\') ? "\\" : "/";
         var name = Path.GetFileName(localPath.TrimEnd(Path.DirectorySeparatorChar));
@@ -518,7 +744,7 @@ public partial class MainWindow : Window
 
         if (!isDir)
         {
-            var verify = await session.UploadFileAsync(localPath, remoteTarget, _config.ConflictPolicy, move, ct);
+            var verify = await session.UploadFileAsync(localPath, remoteTarget, _config.ConflictPolicy, move, ct, allowArbitrarySource);
             if (!verify.Ok) throw new IOException(verify.Error ?? "Upload verification failed.");
             return;
         }
@@ -527,7 +753,7 @@ public partial class MainWindow : Window
         foreach (var child in new DirectoryInfo(localPath).EnumerateFileSystemInfos())
         {
             var childIsDir = (child.Attributes & FileAttributes.Directory) != 0;
-            await UploadItemRecursiveAsync(session, child.FullName, remoteTarget, childIsDir, move, ct);
+            await UploadItemRecursiveAsync(session, child.FullName, remoteTarget, childIsDir, move, ct, allowArbitrarySource);
         }
         if (move && !Directory.EnumerateFileSystemEntries(localPath).Any())
         {

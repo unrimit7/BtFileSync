@@ -184,8 +184,14 @@ class BtFsSession(
         }
     }
 
-    suspend fun downloadFile(remotePath: String, localDestFile: File, overwrite: String = "rename", deleteRemoteOnSuccess: Boolean = false): File {
-        val safeDest = localSandbox.resolveAllowedPath(localDestFile.absolutePath)
+    suspend fun downloadFile(
+        remotePath: String,
+        localDestFile: File,
+        overwrite: String = "rename",
+        deleteRemoteOnSuccess: Boolean = false,
+        allowArbitraryLocalDest: Boolean = false
+    ): File {
+        val safeDest = if (allowArbitraryLocalDest) localDestFile else localSandbox.resolveAllowedPath(localDestFile.absolutePath)
         val transferId = UUID.randomUUID().toString().replace("-", "")
         val metaResp = sendRequest(BtFsMessageType.GET_REQ, JSONObject().put("transferId", transferId).put("remotePath", remotePath))
         val meta = metaResp.header()

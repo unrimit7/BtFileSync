@@ -9,9 +9,9 @@
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="LocalPaneRow" Height="*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="RemotePaneRow" Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -57,11 +57,11 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel Grid.Row="0">
+                    <Button x:Name="LocalCollapseBtn" DockPanel.Dock="Right" Content="▾ 접기" Click="LocalCollapse_Click" Margin="8,0,0,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="▲ 내 기기 (Local)" FontWeight="Bold" FontSize="13" Foreground="#38BDF8" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <ComboBox x:Name="LocalRootCombo" Width="160" DisplayMemberPath="Name" SelectionChanged="LocalRoot_Changed" Margin="0,0,6,0"/>
                         <Button Content="↑ 상위" Click="LocalUp_Click" Margin="0,0,4,0"/>
@@ -71,34 +71,48 @@
                     </StackPanel>
                 </DockPanel>
 
-                <ListView x:Name="LocalListView" Grid.Row="1" SelectionMode="Extended"
-                          Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
-                          MouseDoubleClick="LocalList_DoubleClick" KeyDown="LocalList_KeyDown">
-                    <ListView.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="이름 변경 (F2)" Click="LocalRename_Click"/>
-                            <MenuItem Header="새 폴더" Click="LocalMkdir_Click"/>
-                            <MenuItem Header="삭제 (Del)" Click="LocalDelete_Click"/>
-                            <Separator/>
-                            <MenuItem Header="↓ 타 기기로 복사" Click="CopyToRemote_Click"/>
-                            <MenuItem Header="↓ 타 기기로 이동" Click="MoveToRemote_Click"/>
-                        </ContextMenu>
-                    </ListView.ContextMenu>
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="이름" Width="460" DisplayMemberBinding="{Binding DisplayName}"/>
-                            <GridViewColumn Header="크기" Width="130" DisplayMemberBinding="{Binding DisplaySize}"/>
-                            <GridViewColumn Header="수정 일시" Width="210" DisplayMemberBinding="{Binding DisplayModified}"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
+                <Grid x:Name="LocalBodyGrid" Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                    <Button Content="이름변경" Click="LocalRename_Click" Margin="0,0,6,0"/>
-                    <Button Content="삭제" Background="#7F1D1D" BorderBrush="#991B1B" Click="LocalDelete_Click" Margin="0,0,12,0"/>
-                    <Button x:Name="CopyToRemoteBtn" Content="↓ 타 기기로 복사" Background="#0284C7" BorderBrush="#38BDF8" Click="CopyToRemote_Click" Margin="0,0,6,0"/>
-                    <Button x:Name="MoveToRemoteBtn" Content="↓ 타 기기로 이동" Background="#4F46E5" BorderBrush="#6366F1" Click="MoveToRemote_Click"/>
-                </StackPanel>
+                    <ListView x:Name="LocalListView" Grid.Row="0" SelectionMode="Extended"
+                              AllowDrop="True"
+                              Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
+                              MouseDoubleClick="LocalList_DoubleClick" KeyDown="LocalList_KeyDown"
+                              PreviewMouseLeftButtonDown="LocalList_PreviewMouseLeftButtonDown"
+                              MouseMove="LocalList_MouseMove"
+                              DragOver="LocalList_DragOver"
+                              Drop="LocalList_Drop">
+                        <ListView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="열기 (더블클릭)" Click="LocalOpen_Click"/>
+                                <MenuItem Header="이름 변경 (F2)" Click="LocalRename_Click"/>
+                                <MenuItem Header="새 폴더" Click="LocalMkdir_Click"/>
+                                <MenuItem Header="삭제 (Del)" Click="LocalDelete_Click"/>
+                                <Separator/>
+                                <MenuItem Header="↓ 타 기기로 복사" Click="CopyToRemote_Click"/>
+                                <MenuItem Header="↓ 타 기기로 이동" Click="MoveToRemote_Click"/>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="이름" Width="460" DisplayMemberBinding="{Binding DisplayName}"/>
+                                <GridViewColumn Header="크기" Width="130" DisplayMemberBinding="{Binding DisplaySize}"/>
+                                <GridViewColumn Header="수정 일시" Width="210" DisplayMemberBinding="{Binding DisplayModified}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <TextBlock Text="💡 더블클릭: 파일 열기 | 드래그: 복사 (Shift+드래그: 이동)" VerticalAlignment="Center" Foreground="#64748B" FontSize="11" Margin="0,0,12,0"/>
+                        <Button Content="이름변경" Click="LocalRename_Click" Margin="0,0,6,0"/>
+                        <Button Content="삭제" Background="#7F1D1D" BorderBrush="#991B1B" Click="LocalDelete_Click" Margin="0,0,12,0"/>
+                        <Button x:Name="CopyToRemoteBtn" Content="↓ 타 기기로 복사" Background="#0284C7" BorderBrush="#38BDF8" Click="CopyToRemote_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="MoveToRemoteBtn" Content="↓ 타 기기로 이동" Background="#4F46E5" BorderBrush="#6366F1" Click="MoveToRemote_Click"/>
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Border>
 
@@ -110,11 +124,11 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel Grid.Row="0">
+                    <Button x:Name="RemoteCollapseBtn" DockPanel.Dock="Right" Content="▾ 접기" Click="RemoteCollapse_Click" Margin="8,0,0,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="RemoteTitleText" Text="▼ 타 기기 (연결 안 됨)" FontWeight="Bold" FontSize="13" Foreground="#A5B4FC" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <ComboBox x:Name="RemoteRootCombo" Width="160" DisplayMemberPath="Name" SelectionChanged="RemoteRoot_Changed" Margin="0,0,6,0"/>
                         <Button Content="↑ 상위" Click="RemoteUp_Click" Margin="0,0,4,0"/>
@@ -124,43 +138,57 @@
                     </StackPanel>
                 </DockPanel>
 
-                <ListView x:Name="RemoteListView" Grid.Row="1" SelectionMode="Extended"
-                          Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
-                          MouseDoubleClick="RemoteList_DoubleClick" KeyDown="RemoteList_KeyDown">
-                    <ListView.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="이름 변경 (F2)" Click="RemoteRename_Click"/>
-                            <MenuItem Header="새 폴더" Click="RemoteMkdir_Click"/>
-                            <MenuItem Header="삭제 (Del)" Click="RemoteDelete_Click"/>
-                            <Separator/>
-                            <MenuItem Header="↑ 내 기기로 복사" Click="CopyToLocal_Click"/>
-                            <MenuItem Header="↑ 내 기기로 이동" Click="MoveToLocal_Click"/>
-                        </ContextMenu>
-                    </ListView.ContextMenu>
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="이름" Width="460" DisplayMemberBinding="{Binding DisplayName}"/>
-                            <GridViewColumn Header="크기" Width="130" DisplayMemberBinding="{Binding DisplaySize}"/>
-                            <GridViewColumn Header="수정 일시" Width="210" DisplayMemberBinding="{Binding DisplayModified}"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
+                <Grid x:Name="RemoteBodyGrid" Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                <Border x:Name="RemoteDisconnectedOverlay" Grid.Row="1" Background="#CC0B1120" CornerRadius="6" Padding="20">
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
-                        <TextBlock Text="연결된 블루투스 기기가 없습니다" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#E2E8F0" Margin="0,0,0,6"/>
-                        <TextBlock Text="상단에서 대상 기기를 선택해 [연결 / 교체]를 누르거나, Android 앱에서 이 PC로 연결해 주세요."
-                                   TextWrapping="Wrap" TextAlignment="Center" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,12"/>
-                        <Button Content="페어링/주변 기기 다시 찾기" HorizontalAlignment="Center" Click="RefreshDevices_Click"/>
+                    <ListView x:Name="RemoteListView" Grid.Row="0" SelectionMode="Extended"
+                              AllowDrop="True"
+                              Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1"
+                              MouseDoubleClick="RemoteList_DoubleClick" KeyDown="RemoteList_KeyDown"
+                              PreviewMouseLeftButtonDown="RemoteList_PreviewMouseLeftButtonDown"
+                              MouseMove="RemoteList_MouseMove"
+                              DragOver="RemoteList_DragOver"
+                              Drop="RemoteList_Drop">
+                        <ListView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="열기 (임시 다운로드 후 실행)" Click="RemoteOpen_Click"/>
+                                <MenuItem Header="이름 변경 (F2)" Click="RemoteRename_Click"/>
+                                <MenuItem Header="새 폴더" Click="RemoteMkdir_Click"/>
+                                <MenuItem Header="삭제 (Del)" Click="RemoteDelete_Click"/>
+                                <Separator/>
+                                <MenuItem Header="↑ 내 기기로 복사" Click="CopyToLocal_Click"/>
+                                <MenuItem Header="↑ 내 기기로 이동" Click="MoveToLocal_Click"/>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="이름" Width="460" DisplayMemberBinding="{Binding DisplayName}"/>
+                                <GridViewColumn Header="크기" Width="130" DisplayMemberBinding="{Binding DisplaySize}"/>
+                                <GridViewColumn Header="수정 일시" Width="210" DisplayMemberBinding="{Binding DisplayModified}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <Border x:Name="RemoteDisconnectedOverlay" Grid.Row="0" Background="#CC0B1120" CornerRadius="6" Padding="20">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
+                            <TextBlock Text="연결된 블루투스 기기가 없습니다" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#E2E8F0" Margin="0,0,0,6"/>
+                            <TextBlock Text="상단에서 대상 기기를 선택해 [연결 / 교체]를 누르거나, Android 앱에서 이 PC로 연결해 주세요."
+                                       TextWrapping="Wrap" TextAlignment="Center" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,12"/>
+                            <Button Content="페어링/주변 기기 다시 찾기" HorizontalAlignment="Center" Click="RefreshDevices_Click"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <TextBlock Text="💡 더블클릭: 미리보기 열기 | 드래그: 복사 (Shift+드래그: 이동)" VerticalAlignment="Center" Foreground="#64748B" FontSize="11" Margin="0,0,12,0"/>
+                        <Button Content="이름변경" Click="RemoteRename_Click" Margin="0,0,6,0"/>
+                        <Button Content="삭제" Background="#7F1D1D" BorderBrush="#991B1B" Click="RemoteDelete_Click" Margin="0,0,12,0"/>
+                        <Button x:Name="CopyToLocalBtn" Content="↑ 내 기기로 복사" Background="#0284C7" BorderBrush="#38BDF8" Click="CopyToLocal_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="MoveToLocalBtn" Content="↑ 내 기기로 이동" Background="#4F46E5" BorderBrush="#6366F1" Click="MoveToLocal_Click"/>
                     </StackPanel>
-                </Border>
-
-                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                    <Button Content="이름변경" Click="RemoteRename_Click" Margin="0,0,6,0"/>
-                    <Button Content="삭제" Background="#7F1D1D" BorderBrush="#991B1B" Click="RemoteDelete_Click" Margin="0,0,12,0"/>
-                    <Button x:Name="CopyToLocalBtn" Content="↑ 내 기기로 복사" Background="#0284C7" BorderBrush="#38BDF8" Click="CopyToLocal_Click" Margin="0,0,6,0"/>
-                    <Button x:Name="MoveToLocalBtn" Content="↑ 내 기기로 이동" Background="#4F46E5" BorderBrush="#6366F1" Click="MoveToLocal_Click"/>
-                </StackPanel>
+                </Grid>
             </Grid>
         </Border>
 

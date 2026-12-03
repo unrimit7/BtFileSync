@@ -1,6 +1,7 @@
 package com.btfilesync.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -8,16 +9,19 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.webkit.MimeTypeMap
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -106,6 +111,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BtFileSyncScreen(
     btService: AndroidBluetoothService,
@@ -146,6 +152,8 @@ private fun BtFileSyncScreen(
     var promptTitle by remember { mutableStateOf<String?>(null) }
     var promptValue by remember { mutableStateOf("") }
     var promptOnConfirm by remember { mutableStateOf<(String) -> Unit>({}) }
+    var localCollapsed by remember { mutableStateOf(false) }
+    var remoteCollapsed by remember { mutableStateOf(false) }
 
     fun reloadLocal(path: String = currentLocalDir) {
         hasAllFilesAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
@@ -443,8 +451,7 @@ private fun BtFileSyncScreen(
 
         // 상단 패널: 내 기기 (Android)
         Column(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (localCollapsed) Modifier else Modifier.weight(1f))
                 .fillMaxWidth()
                 .background(CardDark, RoundedCornerShape(10.dp))
                 .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
@@ -485,13 +492,18 @@ private fun BtFileSyncScreen(
                             if (parent != null) reloadLocal(parent)
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
                 ) { Text("↑상위", fontSize = 11.sp, maxLines = 1, softWrap = false) }
                 TextButton(
                     onClick = { reloadLocal() },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
                 ) { Text("새로고침", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                TextButton(
+                    onClick = { localCollapsed = !localCollapsed },
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                ) { Text(if (localCollapsed) "▸펼침" else "▾접기", fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
+            if (!localCollapsed) {
             Text(currentLocalDir, color = Color(0xFF94A3B8), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
             LazyColumn(modifier = Modifier.weight(1f)) {
@@ -500,10 +512,17 @@ private fun BtFileSyncScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (file.isDirectory) reloadLocal(file.absolutePath)
-                                else selectedLocalPaths = if (checked) selectedLocalPaths - file.absolutePath else selectedLocalPaths + file.absolutePath
-                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (file.isDirectory) reloadLocal(file.absolutePath)
+                                    else selectedLocalPaths = if (checked) selectedLocalPaths - file.absolutePath else selectedLocalPaths + file.absolutePath
+                                },
+                                onDoubleClick = {
+                                    if (file.isDirectory) reloadLocal(file.absolutePath)
+                                    else runCatching { openFileInAndroid(context, file) }
+                                        .onFailure { statusText = "열기 실패: ${it.message}" }
+                                }
+                            )
                             .padding(vertical = 3.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -614,12 +633,12 @@ private fun BtFileSyncScreen(
                     }
                 ) { Text("↓이동", fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
+            }
         }
 
         // 하단 패널: 타 기기 (Remote PC/Android)
         Column(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (remoteCollapsed) Modifier else Modifier.weight(1f))
                 .fillMaxWidth()
                 .background(CardDark, RoundedCornerShape(10.dp))
                 .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
@@ -679,13 +698,18 @@ private fun BtFileSyncScreen(
                             if (idx > 0) scope.launch { reloadRemote(trimmed.substring(0, idx)) }
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
                 ) { Text("↑상위", fontSize = 11.sp, maxLines = 1, softWrap = false) }
                 TextButton(
                     onClick = { scope.launch { reloadRemote(refreshRoots = true) } },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
                 ) { Text("새로고침", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                TextButton(
+                    onClick = { remoteCollapsed = !remoteCollapsed },
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                ) { Text(if (remoteCollapsed) "▸펼침" else "▾접기", fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
+            if (!remoteCollapsed) {
             Text(currentRemotePath, color = Color(0xFF94A3B8), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
             LazyColumn(modifier = Modifier.weight(1f)) {
@@ -694,10 +718,34 @@ private fun BtFileSyncScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (entry.isDir) scope.launch { reloadRemote(entry.path) }
-                                else selectedRemotePaths = if (checked) selectedRemotePaths - entry.path else selectedRemotePaths + entry.path
-                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (entry.isDir) scope.launch { reloadRemote(entry.path) }
+                                    else selectedRemotePaths = if (checked) selectedRemotePaths - entry.path else selectedRemotePaths + entry.path
+                                },
+                                onDoubleClick = {
+                                    if (entry.isDir) {
+                                        scope.launch { reloadRemote(entry.path) }
+                                    } else {
+                                        val s = activeSession ?: return@combinedClickable
+                                        scope.launch {
+                                            runCatching {
+                                                statusText = "미리보기 다운로드 중: ${entry.name}"
+                                                val previewDir = File(context.cacheDir, "preview").apply { mkdirs() }
+                                                val previewFile = s.downloadFile(
+                                                    entry.path,
+                                                    File(previewDir, entry.name),
+                                                    overwrite = "overwrite",
+                                                    deleteRemoteOnSuccess = false,
+                                                    allowArbitraryLocalDest = true
+                                                )
+                                                openFileInAndroid(context, previewFile)
+                                                statusText = "열기 완료: ${entry.name}"
+                                            }.onFailure { statusText = "열기 실패: ${it.message}" }
+                                        }
+                                    }
+                                }
+                            )
                             .padding(vertical = 3.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -810,6 +858,7 @@ private fun BtFileSyncScreen(
                     }
                 ) { Text("↑이동", fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
+            }
         }
 
         LinearProgressIndicator(
@@ -880,4 +929,15 @@ private fun BtFileSyncScreen(
             dismissButton = { TextButton(onClick = { promptTitle = null }) { Text("취소") } }
         )
     }
+}
+
+private fun openFileInAndroid(context: Context, file: File) {
+    val ext = file.extension.lowercase()
+    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(Intent.createChooser(intent, file.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

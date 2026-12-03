@@ -102,9 +102,12 @@ public sealed class BtFsSession : IAsyncDisposable
         string remoteDestPath,
         string overwrite = "rename",
         bool deleteLocalOnSuccess = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool allowArbitraryLocalSource = false)
     {
-        var safeLocal = _localSandbox.ResolveAllowedPath(localPath);
+        var safeLocal = allowArbitraryLocalSource
+            ? Path.GetFullPath(localPath)
+            : _localSandbox.ResolveAllowedPath(localPath);
         if (!File.Exists(safeLocal))
             throw new FileNotFoundException("Local file not found.", safeLocal);
 
@@ -171,9 +174,12 @@ public sealed class BtFsSession : IAsyncDisposable
         string localDestPath,
         string overwrite = "rename",
         bool deleteRemoteOnSuccess = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool allowArbitraryLocalDest = false)
     {
-        var safeLocalDest = _localSandbox.ResolveAllowedPath(localDestPath);
+        var safeLocalDest = allowArbitraryLocalDest
+            ? Path.GetFullPath(localDestPath)
+            : _localSandbox.ResolveAllowedPath(localDestPath);
         var transferId = Guid.NewGuid().ToString("N");
 
         var metaResp = await SendRequestAsync(BtFsMessageType.GetReq, new GetReqPayload(transferId, remotePath), ct).ConfigureAwait(false);

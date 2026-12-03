@@ -11,7 +11,7 @@ import java.util.UUID
 object BtFsConstants {
     val SERVICE_UUID: UUID = UUID.fromString("7E570001-B7F5-4A11-9D3E-1A2B3C4D5E6F")
     const val SERVICE_NAME = "BtFileSync"
-    const val APP_VERSION = "1.0.5"
+    const val APP_VERSION = "1.0.6"
     const val PROTOCOL_VERSION = 1
     const val RECOMMENDED_CHUNK_SIZE = 64 * 1024
     const val MAX_PAYLOAD_LENGTH = 1024 * 1024
