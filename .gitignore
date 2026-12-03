@@ -1,0 +1,16 @@
+# Build outputs
+dist/
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/**/build/
+*.iml
+
+# OS
+Thumbs.db
+.DS_Store
