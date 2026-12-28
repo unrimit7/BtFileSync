@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.IO.Pipes;
 using BtFileSync.Core.Protocol;
 using BtFileSync.Core.Security;
@@ -114,6 +116,46 @@ public sealed class BtFsCoreTests
         {
             if (Directory.Exists(dirA)) Directory.Delete(dirA, true);
             if (Directory.Exists(dirB)) Directory.Delete(dirB, true);
+        }
+    }
+
+    [Fact]
+    public async Task Session_DownloadsManySmallFilesOverFastTcp()
+    {
+        var dirA = Directory.CreateTempSubdirectory("btfs_tcp_a_").FullName;
+        var dirB = Directory.CreateTempSubdirectory("btfs_tcp_b_").FullName;
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var accept = listener.AcceptTcpClientAsync();
+            await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint);
+            using var server = await accept;
+
+            await using var sessionA = new BtFsSession(client.GetStream(), new SandboxPathResolver(new[] { new RootEntry("a", "A", dirA) }), "A");
+            await using var sessionB = new BtFsSession(server.GetStream(), new SandboxPathResolver(new[] { new RootEntry("b", "B", dirB) }), "B");
+
+            var source = Path.Combine(dirB, "small.bin");
+            var content = new byte[100];
+            Random.Shared.NextBytes(content);
+            await File.WriteAllBytesAsync(source, content);
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            for (var i = 0; i < 300; i++)
+            {
+                var path = await sessionA.DownloadFileAsync(source, Path.Combine(dirA, $"{i}.bin"), ct: timeout.Token);
+                Assert.Equal(content, await File.ReadAllBytesAsync(path));
+            }
+
+            await Assert.ThrowsAsync<IOException>(() => sessionA.DownloadFileAsync(Path.Combine(dirB, "none.bin"), Path.Combine(dirA, "none.bin"), ct: timeout.Token));
+            Assert.False(File.Exists(Path.Combine(dirA, "none.bin.btpart")));
+        }
+        finally
+        {
+            listener.Stop();
+            Directory.Delete(dirA, true);
+            Directory.Delete(dirB, true);
         }
     }
 

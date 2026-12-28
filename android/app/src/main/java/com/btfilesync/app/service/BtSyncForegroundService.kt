@@ -24,6 +24,7 @@ import com.btfilesync.app.bluetooth.PeerDeviceUi
 import com.btfilesync.app.security.RootEntry
 import com.btfilesync.app.security.SandboxPathResolver
 import com.btfilesync.app.transport.BtFsSession
+import com.btfilesync.app.wifi.WifiDirectClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,7 @@ object BtAppHolder {
 
     private var btService: AndroidBluetoothService? = null
     private var sandbox: SandboxPathResolver? = null
+    private var wifi: WifiDirectClient? = null
 
     private val _isListening = MutableStateFlow(true)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
@@ -106,6 +108,7 @@ object BtAppHolder {
             scope.launch { attachSession(session, peerLabel) }
         }
         svc.onSessionDisconnected = { reason ->
+            wifi?.close()
             scope.launch {
                 _activeSession.value = null
                 _remoteName.value = "연결 안 됨"
@@ -115,13 +118,17 @@ object BtAppHolder {
             }
         }
         btService = svc
+        wifi = WifiDirectClient(appCtx)
         if (_isListening.value && hasBluetoothConnectPermission(appCtx)) {
             runCatching { svc.startListening(sb) }
         }
         return svc
     }
 
-    private fun attachSession(session: BtFsSession, peerLabel: String) {
+    /** Files go over Wi-Fi while it is connected, otherwise over Bluetooth. */
+    fun transferSession(): BtFsSession? = wifi?.session ?: _activeSession.value
+
+    private fun attachTransferEvents(session: BtFsSession) {
         session.onProgress = { p ->
             scope.launch {
                 val pct = if (p.totalBytes > 0) (p.bytesTransferred.toFloat() / p.totalBytes.toFloat()).coerceIn(0f, 1f) else 1f
@@ -138,6 +145,24 @@ object BtAppHolder {
         }
         session.onRemoteDirectoryChanged = {
             scope.launch { _localChangeTick.value += 1 }
+        }
+    }
+
+    private fun attachSession(session: BtFsSession, peerLabel: String) {
+        attachTransferEvents(session)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            session.onWifiOffer = { ssid, passphrase, token ->
+                setStatus("PC와 Wi-Fi 직접 연결 중... 연결 창에서 허용해 주세요.")
+                val client = wifi ?: throw IllegalStateException("Bluetooth service not ready")
+                client.join(
+                    ssid, passphrase, token, ensureSandbox(), btService?.localDeviceName() ?: "Android",
+                    onConnected = { fast ->
+                        attachTransferEvents(fast)
+                        setStatus("Wi-Fi 고속 연결됨")
+                    },
+                    onClosed = { setStatus("Wi-Fi 고속 연결이 끝났습니다. 블루투스로 전송합니다.") }
+                )
+            }
         }
         _activeSession.value = session
         _remoteName.value = peerLabel
@@ -199,6 +224,7 @@ object BtAppHolder {
     }
 
     fun disconnect(context: Context) {
+        wifi?.close()
         ensureService(context).disconnectSession()
     }
 

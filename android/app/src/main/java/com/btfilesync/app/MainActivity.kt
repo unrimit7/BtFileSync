@@ -592,7 +592,7 @@ private fun BtFileSyncScreen(
                             modifier = Modifier.height(32.dp),
                             contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                             onClick = {
-                                val s = activeSession ?: return@Button
+                                val s = BtAppHolder.transferSession() ?: return@Button
                                 val targetDir = currentRemotePath.ifBlank { remoteRoots.firstOrNull()?.path ?: return@Button }
                                 scope.launch {
                                     BtAppHolder.setTransferring(true)
@@ -616,7 +616,7 @@ private fun BtFileSyncScreen(
                             contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
                             onClick = {
-                                val s = activeSession ?: return@Button
+                                val s = BtAppHolder.transferSession() ?: return@Button
                                 val targetDir = currentRemotePath.ifBlank { remoteRoots.firstOrNull()?.path ?: return@Button }
                                 scope.launch {
                                     BtAppHolder.setTransferring(true)
@@ -729,7 +729,7 @@ private fun BtFileSyncScreen(
                                             if (entry.isDir) {
                                                 scope.launch { reloadRemote(entry.path) }
                                             } else {
-                                                val s = activeSession ?: return@combinedClickable
+                                                val s = BtAppHolder.transferSession() ?: return@combinedClickable
                                                 scope.launch {
                                                     BtAppHolder.setTransferring(true)
                                                     runCatching {
@@ -829,7 +829,7 @@ private fun BtFileSyncScreen(
                             modifier = Modifier.height(32.dp),
                             contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                             onClick = {
-                                val s = activeSession ?: return@Button
+                                val s = BtAppHolder.transferSession() ?: return@Button
                                 scope.launch {
                                     BtAppHolder.setTransferring(true)
                                     runCatching {
@@ -850,7 +850,7 @@ private fun BtFileSyncScreen(
                             contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
                             onClick = {
-                                val s = activeSession ?: return@Button
+                                val s = BtAppHolder.transferSession() ?: return@Button
                                 scope.launch {
                                     BtAppHolder.setTransferring(true)
                                     runCatching {

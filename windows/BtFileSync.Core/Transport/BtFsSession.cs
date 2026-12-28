@@ -38,7 +38,7 @@ public sealed class BtFsSession : IAsyncDisposable
         public required string FinalPath { get; init; }
         public required string TempPath { get; init; }
         public required FileStream FileStream { get; init; }
-        public required long TotalBytes { get; init; }
+        public required long TotalBytes { get; set; }
         public long ReceivedBytes { get; set; }
         public DateTime StartedUtc { get; init; } = DateTime.UtcNow;
 
@@ -113,6 +113,12 @@ public sealed class BtFsSession : IAsyncDisposable
     {
         var resp = await SendRequestAsync(BtFsMessageType.RenameReq, new RenamePayload(remotePath, newName), ct).ConfigureAwait(false);
         return resp.DeserializeHeader<OpResPayload>() ?? new OpResPayload(false, "Invalid OP_RES");
+    }
+
+    public async Task<WifiReadyPayload> OfferWifiAsync(WifiOfferPayload offer, CancellationToken ct = default)
+    {
+        var resp = await SendRequestAsync(BtFsMessageType.WifiOffer, offer, ct).ConfigureAwait(false);
+        return resp.DeserializeHeader<WifiReadyPayload>() ?? new WifiReadyPayload(false, Error: "Invalid WIFI_READY");
     }
 
     public async Task<VerifyResPayload> UploadFileAsync(
@@ -200,12 +206,6 @@ public sealed class BtFsSession : IAsyncDisposable
             : _localSandbox.ResolveAllowedPath(localDestPath);
         var transferId = Guid.NewGuid().ToString("N");
 
-        var metaResp = await SendRequestAsync(BtFsMessageType.GetReq, new GetReqPayload(transferId, remotePath), ct).ConfigureAwait(false);
-        var meta = metaResp.DeserializeHeader<GetMetaPayload>()
-                   ?? throw new InvalidDataException("Invalid GET_META payload.");
-        if (!meta.Ok)
-            throw new IOException(meta.Error ?? "Remote failed to read file.");
-
         var finalPath = SandboxPathResolver.ResolveConflictPath(safeLocalDest, overwrite);
         var parentDir = Path.GetDirectoryName(finalPath);
         if (!string.IsNullOrEmpty(parentDir))
@@ -219,7 +219,7 @@ public sealed class BtFsSession : IAsyncDisposable
             FinalPath = finalPath,
             TempPath = tempPath,
             FileStream = fs,
-            TotalBytes = meta.FileSize,
+            TotalBytes = 0,
         };
         _incomingTransfers[transferId] = incoming;
 
@@ -228,6 +228,27 @@ public sealed class BtFsSession : IAsyncDisposable
         // We register a completion waiter keyed by a special reqId or poll via TaskCompletionSource:
         var tcs = new TaskCompletionSource<VerifyResPayload>(TaskCreationOptions.RunContinuationsAsynchronously);
         _getCompletions[transferId] = tcs;
+
+        // Chunks can arrive right behind GET_META, so the transfer must be registered before asking for it.
+        try
+        {
+            var metaResp = await SendRequestAsync(BtFsMessageType.GetReq, new GetReqPayload(transferId, remotePath), ct).ConfigureAwait(false);
+            var meta = metaResp.DeserializeHeader<GetMetaPayload>()
+                       ?? throw new InvalidDataException("Invalid GET_META payload.");
+            if (!meta.Ok)
+                throw new IOException(meta.Error ?? "Remote failed to read file.");
+            incoming.TotalBytes = meta.FileSize;
+        }
+        catch
+        {
+            _getCompletions.TryRemove(transferId, out _);
+            if (_incomingTransfers.TryRemove(transferId, out _))
+            {
+                incoming.Dispose();
+                TryDeleteFile(tempPath);
+            }
+            throw;
+        }
 
         using var reg = ct.Register(() =>
         {
@@ -374,7 +395,8 @@ public sealed class BtFsSession : IAsyncDisposable
         BtFsMessageType.PutAck or
         BtFsMessageType.VerifyRes or
         BtFsMessageType.GetMeta or
-        BtFsMessageType.Pong;
+        BtFsMessageType.Pong or
+        BtFsMessageType.WifiReady;
 
     private async Task HandleIncomingRequestAsync(BtFsFrame frame)
     {

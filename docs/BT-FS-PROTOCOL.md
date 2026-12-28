@@ -59,6 +59,8 @@ Offset  Size    Field        Description
 | `0x40` | `CANCEL` | 양방향 | `transferId`, `reason?` | 없음 |
 | `0x50` | `PING` | 양방향 | `ts` | 없음 |
 | `0x51` | `PONG` | 양방향 | `ts` | 없음 |
+| `0x60` | `WIFI_OFFER` | PC→Android | `ssid`, `passphrase`, `token` (`HELLO_ACK`의 `wifiDirect`가 `true`일 때만 전송) | 없음 |
+| `0x61` | `WIFI_READY` | 응답 | `ok`, `host`, `port`, `error?` | 없음 |
 
 ---
 

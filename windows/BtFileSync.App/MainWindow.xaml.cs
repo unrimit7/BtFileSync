@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private readonly AppConfig _config;
     private SandboxPathResolver _localSandbox;
     private readonly WinRtBluetoothService _bt = new();
+    private readonly WifiDirectService _wifi = new();
     private readonly GitHubUpdater _updater = new();
 
     private readonly ObservableCollection<PeerDisplayItem> _peers = new();
@@ -84,10 +85,17 @@ public partial class MainWindow : Window
 
         _bt.SessionDisconnected += reason => Dispatcher.Invoke(() => OnDisconnected(reason));
 
+        _wifi.Disconnected += reason => Dispatcher.Invoke(() =>
+        {
+            WifiBtn.Content = "Wi-Fi 고속";
+            SetStatus(reason);
+        });
+
         Loaded += async (_, _) => await InitializeAsync();
         Closing += async (_, _) =>
         {
             PowerKeepAwake.AllowSleep();
+            await _wifi.StopAsync();
             await _bt.DisposeAsync();
         };
     }
@@ -208,8 +216,56 @@ public partial class MainWindow : Window
 
     private async void Disconnect_Click(object sender, RoutedEventArgs e)
     {
+        await StopWifiAsync();
         await _bt.DisconnectSessionAsync();
         OnDisconnected("사용자가 연결을 끊었습니다.");
+    }
+
+    private BtFsSession? TransferSession => _wifi.Session ?? _bt.ActiveSession;
+
+    private async Task StopWifiAsync()
+    {
+        await _wifi.StopAsync();
+        WifiBtn.Content = "Wi-Fi 고속";
+    }
+
+    private async void Wifi_Click(object sender, RoutedEventArgs e)
+    {
+        if (_transferCts is not null)
+        {
+            MessageBox.Show(this, "전송이 끝난 뒤에 눌러 주세요.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (_wifi.Session is not null)
+        {
+            await StopWifiAsync();
+            SetStatus("Wi-Fi 고속 연결을 껐습니다. 블루투스로 전송합니다.");
+            return;
+        }
+        if (_bt.ActiveSession is not { } control) return;
+        if (control.RemoteInfo is not { WifiDirect: true })
+        {
+            MessageBox.Show(this, "휴대폰의 BtFileSync를 1.0.8 이상으로 업데이트해 주세요. (Android 10 이상 필요)", "Wi-Fi 고속", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        WifiBtn.IsEnabled = false;
+        SetStatus("Wi-Fi 직접 연결 중... 휴대폰에 뜨는 연결 창에서 허용을 눌러 주세요.");
+        try
+        {
+            var session = await _wifi.ConnectAsync(control, _localSandbox, _config.DeviceName);
+            AttachSession(session);
+            WifiBtn.Content = "Wi-Fi 끄기";
+            SetStatus("Wi-Fi 고속 연결 완료. 이제 파일을 Wi-Fi로 보냅니다.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Wi-Fi 연결 실패: {ex.Message} (블루투스로 계속 사용할 수 있습니다)");
+        }
+        finally
+        {
+            WifiBtn.IsEnabled = _bt.ActiveSession is not null;
+        }
     }
 
     private void AttachSession(BtFsSession session)
@@ -236,6 +292,8 @@ public partial class MainWindow : Window
     {
         PowerKeepAwake.PreventSleep(keepDisplayOn: false);
         DisconnectBtn.IsEnabled = true;
+        await StopWifiAsync();
+        WifiBtn.IsEnabled = true;
         RemoteDisconnectedOverlay.Visibility = Visibility.Collapsed;
         RemoteTitleText.Text = $"▼ 타 기기 ({peer.Name})";
 
@@ -254,6 +312,8 @@ public partial class MainWindow : Window
     {
         PowerKeepAwake.AllowSleep();
         DisconnectBtn.IsEnabled = false;
+        WifiBtn.IsEnabled = false;
+        _ = StopWifiAsync();
         RemoteDisconnectedOverlay.Visibility = Visibility.Visible;
         RemoteTitleText.Text = "▼ 타 기기 (연결 안 됨)";
         RemotePathText.Text = string.Empty;
@@ -493,7 +553,7 @@ public partial class MainWindow : Window
         await RunTransferBatchAsync(async ct =>
         {
             SetStatus($"미리보기 다운로드 중: {row.Name}");
-            var downloaded = await _bt.ActiveSession.DownloadFileAsync(
+            var downloaded = await TransferSession!.DownloadFileAsync(
                 row.FullPath,
                 tempDest,
                 overwrite: "overwrite",
@@ -634,7 +694,7 @@ public partial class MainWindow : Window
         {
             foreach (var item in items)
             {
-                await DownloadItemRecursiveAsync(_bt.ActiveSession, item, _currentLocalPath, move, ct);
+                await DownloadItemRecursiveAsync(TransferSession!, item, _currentLocalPath, move, ct);
             }
             LoadLocalDirectory(_currentLocalPath);
             if (move) await LoadRemoteDirectoryAsync(_currentRemotePath);
@@ -693,7 +753,7 @@ public partial class MainWindow : Window
             {
                 foreach (var item in items)
                 {
-                    await UploadItemRecursiveAsync(_bt.ActiveSession, item.FullPath, _currentRemotePath, item.IsDir, move, ct);
+                    await UploadItemRecursiveAsync(TransferSession!, item.FullPath, _currentRemotePath, item.IsDir, move, ct);
                 }
                 LoadLocalDirectory(_currentLocalPath);
                 await LoadRemoteDirectoryAsync(_currentRemotePath);
@@ -708,7 +768,7 @@ public partial class MainWindow : Window
                 foreach (var path in droppedPaths)
                 {
                     bool isDir = Directory.Exists(path);
-                    await UploadItemRecursiveAsync(_bt.ActiveSession, path, _currentRemotePath, isDir, move: false, ct, allowArbitrarySource: true);
+                    await UploadItemRecursiveAsync(TransferSession!, path, _currentRemotePath, isDir, move: false, ct, allowArbitrarySource: true);
                 }
                 await LoadRemoteDirectoryAsync(_currentRemotePath);
             });
@@ -735,7 +795,7 @@ public partial class MainWindow : Window
         {
             foreach (var item in selected)
             {
-                await UploadItemRecursiveAsync(_bt.ActiveSession, item.FullPath, _currentRemotePath, item.IsDir, move, ct);
+                await UploadItemRecursiveAsync(TransferSession!, item.FullPath, _currentRemotePath, item.IsDir, move, ct);
             }
             LoadLocalDirectory(_currentLocalPath);
             await LoadRemoteDirectoryAsync(_currentRemotePath);
@@ -781,7 +841,7 @@ public partial class MainWindow : Window
         {
             foreach (var item in selected)
             {
-                await DownloadItemRecursiveAsync(_bt.ActiveSession, item, _currentLocalPath, move, ct);
+                await DownloadItemRecursiveAsync(TransferSession!, item, _currentLocalPath, move, ct);
             }
             LoadLocalDirectory(_currentLocalPath);
             await LoadRemoteDirectoryAsync(_currentRemotePath);

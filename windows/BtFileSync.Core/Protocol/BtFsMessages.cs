@@ -4,7 +4,7 @@ public static class BtFsConstants
 {
     public static readonly Guid ServiceUuid = Guid.Parse("7E570001-B7F5-4A11-9D3E-1A2B3C4D5E6F");
     public const string ServiceName = "BtFileSync";
-    public const string AppVersion = "1.0.7";
+    public const string AppVersion = "1.0.8";
     public const int ProtocolVersion = 1;
 }
 
@@ -14,7 +14,7 @@ public sealed record FileEntryDto(string Name, string Path, bool IsDir, long Siz
 
 public sealed record HelloPayload(string DeviceName, string Os, string AppVersion, int ProtocolVersion, int MaxChunkSize);
 
-public sealed record HelloAckPayload(string DeviceName, string Os, string AppVersion, int ProtocolVersion, List<RootEntry> Roots);
+public sealed record HelloAckPayload(string DeviceName, string Os, string AppVersion, int ProtocolVersion, List<RootEntry> Roots, bool WifiDirect = false);
 
 public sealed record PathPayload(string Path);
 
@@ -41,3 +41,7 @@ public sealed record GetMetaPayload(string TransferId, string FileName, long Fil
 public sealed record CancelPayload(string TransferId, string? Reason = null);
 
 public sealed record PingPongPayload(long Ts);
+
+public sealed record WifiOfferPayload(string Ssid, string Passphrase, string Token);
+
+public sealed record WifiReadyPayload(bool Ok, string Host = "", int Port = 0, string? Error = null);

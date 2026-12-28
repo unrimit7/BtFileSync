@@ -11,7 +11,7 @@ import java.util.UUID
 object BtFsConstants {
     val SERVICE_UUID: UUID = UUID.fromString("7E570001-B7F5-4A11-9D3E-1A2B3C4D5E6F")
     const val SERVICE_NAME = "BtFileSync"
-    const val APP_VERSION = "1.0.7"
+    const val APP_VERSION = "1.0.8"
     const val PROTOCOL_VERSION = 1
     const val RECOMMENDED_CHUNK_SIZE = 64 * 1024
     const val MAX_PAYLOAD_LENGTH = 1024 * 1024
@@ -35,7 +35,9 @@ enum class BtFsMessageType(val code: Byte) {
     GET_META(0x31),
     CANCEL(0x40),
     PING(0x50),
-    PONG(0x51);
+    PONG(0x51),
+    WIFI_OFFER(0x60),
+    WIFI_READY(0x61);
 
     companion object {
         fun fromCode(code: Byte): BtFsMessageType =

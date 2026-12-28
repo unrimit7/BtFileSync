@@ -1,5 +1,6 @@
 package com.btfilesync.app.transport
 
+import android.os.Build
 import com.btfilesync.app.protocol.BtFsConstants
 import com.btfilesync.app.protocol.BtFsFrame
 import com.btfilesync.app.protocol.BtFsMessageType
@@ -41,6 +42,7 @@ class BtFsSession(
     var onProgress: ((TransferProgress) -> Unit)? = null
     var onDisconnected: ((String) -> Unit)? = null
     var onRemoteDirectoryChanged: (() -> Unit)? = null
+    var onWifiOffer: (suspend (ssid: String, passphrase: String, token: String) -> Pair<String, Int>)? = null
     var remoteInfo: RemoteHandshakeInfo? = null
         private set
 
@@ -56,7 +58,7 @@ class BtFsSession(
         val finalFile: File,
         val tempFile: File,
         val stream: FileOutputStream,
-        val totalBytes: Long,
+        @Volatile var totalBytes: Long,
         var receivedBytes: Long = 0L,
         val startedMs: Long = System.currentTimeMillis()
     )
@@ -193,22 +195,24 @@ class BtFsSession(
     ): File {
         val safeDest = if (allowArbitraryLocalDest) localDestFile else localSandbox.resolveAllowedPath(localDestFile.absolutePath)
         val transferId = UUID.randomUUID().toString().replace("-", "")
-        val metaResp = sendRequest(BtFsMessageType.GET_REQ, JSONObject().put("transferId", transferId).put("remotePath", remotePath))
-        val meta = metaResp.header()
-        if (!meta.optBoolean("ok", false)) {
-            throw IOException(meta.optString("error", "Remote get failed"))
-        }
 
         val finalFile = SandboxPathResolver.resolveConflictFile(safeDest, overwrite)
         finalFile.parentFile?.mkdirs()
         val tempFile = File(finalFile.absolutePath + ".btpart")
-        val inc = IncomingTransfer(transferId, finalFile, tempFile, FileOutputStream(tempFile), meta.optLong("fileSize", 0L))
+        val inc = IncomingTransfer(transferId, finalFile, tempFile, FileOutputStream(tempFile), 0L)
         incoming[transferId] = inc
 
         val waiter = CompletableDeferred<JSONObject>()
         getCompletions[transferId] = waiter
 
         try {
+            // Chunks can arrive right behind GET_META, so the transfer is registered before asking for it.
+            val metaResp = sendRequest(BtFsMessageType.GET_REQ, JSONObject().put("transferId", transferId).put("remotePath", remotePath))
+            val meta = metaResp.header()
+            if (!meta.optBoolean("ok", false)) {
+                throw IOException(meta.optString("error", "Remote get failed"))
+            }
+            inc.totalBytes = meta.optLong("fileSize", 0L)
             val verify = waiter.await()
             if (!verify.optBoolean("ok", false)) {
                 throw IOException(verify.optString("error", "Download hash verification failed"))
@@ -280,7 +284,8 @@ class BtFsSession(
         BtFsMessageType.PUT_ACK,
         BtFsMessageType.VERIFY_RES,
         BtFsMessageType.GET_META,
-        BtFsMessageType.PONG -> true
+        BtFsMessageType.PONG,
+        BtFsMessageType.WIFI_READY -> true
         else -> false
     }
 
@@ -297,6 +302,7 @@ class BtFsSession(
                     .put("appVersion", BtFsConstants.APP_VERSION)
                     .put("protocolVersion", BtFsConstants.PROTOCOL_VERSION)
                     .put("roots", rootsJson)
+                    .put("wifiDirect", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                 sendReply(frame.reqId, BtFsMessageType.HELLO_ACK, ack)
             }
             BtFsMessageType.PING -> sendReply(frame.reqId, BtFsMessageType.PONG, frame.header())
@@ -309,6 +315,7 @@ class BtFsSession(
             BtFsMessageType.PUT_FINISH -> handlePutFinish(frame)
             BtFsMessageType.GET_REQ -> handleGetReq(frame)
             BtFsMessageType.CANCEL -> handleCancel(frame)
+            BtFsMessageType.WIFI_OFFER -> scope.launch { handleWifiOffer(frame) }
             else -> Unit
         }
     }
@@ -492,6 +499,19 @@ class BtFsSession(
                 runCatching { sendOneWay(BtFsMessageType.CANCEL, JSONObject().put("transferId", transferId).put("reason", "Stream aborted")) }
             }
         }
+    }
+
+    private suspend fun handleWifiOffer(frame: BtFsFrame) {
+        val reply = JSONObject()
+        try {
+            val h = frame.header()
+            val join = onWifiOffer ?: throw IOException("Wi-Fi 고속 전송을 사용할 수 없습니다.")
+            val (host, port) = join(h.getString("ssid"), h.getString("passphrase"), h.getString("token"))
+            reply.put("ok", true).put("host", host).put("port", port)
+        } catch (t: Throwable) {
+            reply.put("ok", false).put("error", t.message ?: "Wi-Fi 연결 실패")
+        }
+        sendReply(frame.reqId, BtFsMessageType.WIFI_READY, reply)
     }
 
     private fun handleCancel(frame: BtFsFrame) {

@@ -24,6 +24,8 @@ public enum BtFsMessageType : byte
     Cancel = 0x40,
     Ping = 0x50,
     Pong = 0x51,
+    WifiOffer = 0x60,
+    WifiReady = 0x61,
 }
 
 [Flags]

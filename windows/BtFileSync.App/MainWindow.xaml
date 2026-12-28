@@ -37,6 +37,8 @@
                     <Button x:Name="RefreshDevicesBtn" Content="기기 검색" Click="RefreshDevices_Click" Margin="0,2,6,2"/>
                     <Button x:Name="ConnectBtn" Content="연결 / 교체" Background="#4F46E5" BorderBrush="#6366F1" Click="Connect_Click" Margin="0,2,6,2"/>
                     <Button x:Name="DisconnectBtn" Content="끊기" IsEnabled="False" Click="Disconnect_Click" Margin="0,2,6,2"/>
+                    <Button x:Name="WifiBtn" Content="Wi-Fi 고속" IsEnabled="False" Click="Wifi_Click" Margin="0,2,6,2"
+                            ToolTip="공유기 없이 휴대폰과 Wi-Fi로 직접 연결해 파일을 보냅니다"/>
                 </WrapPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
